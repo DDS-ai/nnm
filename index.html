@@ -29,6 +29,8 @@ button{display:block;margin:12px auto 0;width:100%;max-width:340px;font:600 17px
   background:linear-gradient(180deg,#F8E3A0 0%,#E2B656 45%,#C08A2C 100%);box-shadow:0 1px 0 #FFF4CF inset,0 6px 14px rgba(140,90,20,.28)}
 button:disabled{opacity:.6;cursor:wait}
 label{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font:14px -apple-system,"Segoe UI",Arial,sans-serif;color:#7A6249}
+.st{min-height:18px;margin-top:10px;font:13px -apple-system,"Segoe UI",Arial,sans-serif;color:#7A6249}
+.bar{height:4px;max-width:340px;margin:6px auto 0;border-radius:2px;background:rgba(160,110,30,.15);overflow:hidden}.bar i{display:block;height:100%;width:0;background:#C9932F;transition:width .2s}
 .err{min-height:20px;margin-top:10px;color:#9A3B2E;font:14px -apple-system,"Segoe UI",Arial,sans-serif}
 #view{position:fixed;inset:0;width:100%;height:100%;border:0;display:none;background:#E6E3DB}
 body.open{padding:0}
@@ -49,38 +51,54 @@ body.open{padding:0}
 <input type="password" id="pw" autocomplete="current-password" placeholder="Пароль" required autofocus>
 <button id="go">Открыть книгу</button>
 <label><input type="checkbox" id="rem" checked> Запомнить на этом устройстве</label>
+<div class="st" id="st" aria-live="polite"></div>
 <div class="err" id="err" role="alert"></div></form>
 <iframe id="view" title="Сила Рода"></iframe>
 <script>
-const SALT="4k16ONz0497n0yTVi1cS+A==",IV="nmtO1fQDukwYeJni",ITER=600000,K='sila-roda-key';let CTP=null;
-const getCT=()=>CTP||(CTP=fetch('kniga.bin',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error('файл книги не загрузился');return r.arrayBuffer()}));
+const SALT="MeHUkmxjsR63u1R4piG9SA==",IV="0+Ybbif4WWfomkF/",ITER=600000,SIZE=16754611,K='sila-roda-key';let CTP=null,GOT=0,FAIL=false;
+const $=i=>document.getElementById(i);
+const mb=x=>(x/1e6).toFixed(1).replace('.',',');
+function prog(){const p=Math.min(99,Math.floor(GOT*100/SIZE));$('st').innerHTML='Загружаю книгу: '+p+'% ('+mb(GOT)+' из '+mb(SIZE)+' МБ)<div class="bar"><i style="width:'+p+'%"></i></div>'}
+function getCT(){if(CTP)return CTP;FAIL=false;GOT=0;
+  CTP=(async()=>{const r=await fetch('kniga.bin',{cache:'no-cache'});if(!r.ok)throw new Error('http '+r.status);
+    if(!r.body||!r.body.getReader){const x=await r.arrayBuffer();GOT=x.byteLength;return x}
+    const rd=r.body.getReader(),parts=[];let t=0;
+    for(;;){const c=await rd.read();if(c.done)break;parts.push(c.value);GOT+=c.value.length;if(Date.now()-t>150){t=Date.now();prog()}}
+    const out=new Uint8Array(GOT);let o=0;for(const q of parts){out.set(q,o);o+=q.length}
+    $('st').textContent='Книга загружена.';return out.buffer})();
+  CTP.catch(()=>{CTP=null;FAIL=true;$('st').textContent=''});return CTP}
+const NET='Книга не загрузилась: прервался интернет. Нажмите «Открыть книгу» ещё раз.';
 const u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const L2C={};"qwertyuiop[]asdfghjkl;'zxcvbnm,.`".split('').forEach((c,i)=>L2C[c]="йцукенгшщзхъфывапролджэячсмитьбюё"[i]);
 const norm=s=>s.trim().toLowerCase().split('').map(c=>L2C[c]||c).join('');
 let B=null;
 const HOOK=`<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href');
 if(/^[a-z0-9-]+\\.html(#.*)?$/i.test(h)){e.preventDefault();parent.postMessage({go:h},'*')}else if(/^https?:/i.test(h)){a.target='_blank';a.rel='noopener'}},true);<\/script>`;
-async function unpack(key){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(IV)},key,await getCT());
-  const all=new Uint8Array(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-  const n=new DataView(all.buffer).getUint32(0);const d=JSON.parse(new TextDecoder().decode(all.subarray(4,4+n)));const base=4+n;
+async function dec(key){const ct=await getCT();try{return await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(IV)},key,ct)}catch(e){return null}}
+function unpack(pt){const all=new Uint8Array(pt);
+  const n=new DataView(pt).getUint32(0);const d=JSON.parse(new TextDecoder().decode(all.subarray(4,4+n)));const base=4+n;
   const urls=d.assets.map(([m,o,l])=>URL.createObjectURL(new Blob([all.subarray(base+o,base+o+l)],{type:m})));
   const sub=s=>s.replace(/@@A(\d+)@@/g,(_,i)=>urls[+i]);const css=sub(d.css);
-  B={pages:d.pages,sub,css};document.body.classList.add('open');document.getElementById('f').style.display='none';
-  const v=document.getElementById('view');v.style.display='block';show()}
+  B={pages:d.pages,sub,css};document.body.classList.add('open');$('f').style.display='none';
+  $('view').style.display='block';show()}
 function show(){if(!B)return;let h=decodeURIComponent(location.hash.slice(2))||'index.html';let [p,anc]=h.split('#');if(!B.pages[p])p='index.html';
   let html=B.sub(B.pages[p]).replace('@@CSS@@',B.css).replace('</body>',HOOK+'</body>');
-  const v=document.getElementById('view');v.srcdoc=html;
+  const v=$('view');v.srcdoc=html;
   v.onload=()=>{try{const w=v.contentWindow;document.title=w.document.title||'Сила Рода';if(anc){const el=w.document.getElementById(anc);if(el)el.scrollIntoView()}else w.scrollTo(0,0)}catch(_){}}}
 window.addEventListener('message',e=>{if(e.data&&e.data.go){const n='#/'+e.data.go;if(location.hash===n)show();else location.hash=n}});
 window.addEventListener('hashchange',show);
 async function fromPw(pw){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(SALT),iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},true,['decrypt'])}
+getCT().catch(()=>{});  // книга качается сразу, пока гость вводит пароль
 (async()=>{let raw=null;try{raw=localStorage.getItem(K)}catch(e){}
-  if(raw){try{const key=await crypto.subtle.importKey('raw',u8(raw),'AES-GCM',true,['decrypt']);await unpack(key);return}catch(e){try{localStorage.removeItem(K)}catch(_){}}}})();
-document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const b=document.getElementById('go'),er=document.getElementById('err');b.disabled=true;b.textContent='Открываю…';er.textContent='';
-  try{const key=await fromPw(norm(document.getElementById('pw').value));
-    const ok=await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(IV)},key,await getCT()).then(()=>true,()=>false);
-    if(!ok){er.textContent='Пароль не подошёл. Проверьте, нет ли лишних пробелов.';b.disabled=false;b.textContent='Открыть книгу';return}
-    if(document.getElementById('rem').checked){try{const r=new Uint8Array(await crypto.subtle.exportKey('raw',key));localStorage.setItem(K,btoa(String.fromCharCode(...r)))}catch(_){}}
-    await unpack(key)}catch(x){er.textContent='Не получилось открыть: '+x.message;b.disabled=false;b.textContent='Открыть книгу'}});
+  if(!raw)return;let key;try{key=await crypto.subtle.importKey('raw',u8(raw),'AES-GCM',true,['decrypt'])}catch(e){try{localStorage.removeItem(K)}catch(_){}return}
+  try{const pt=await dec(key);if(pt){unpack(pt);return}try{localStorage.removeItem(K)}catch(_){}}catch(e){$('err').textContent=NET}})();
+$('f').addEventListener('submit',async e=>{e.preventDefault();const b=$('go'),er=$('err');b.disabled=true;b.textContent='Открываю…';er.textContent='';
+  if(FAIL)getCT().catch(()=>{});
+  const reset=()=>{b.disabled=false;b.textContent='Открыть книгу'};
+  try{const key=await fromPw(norm($('pw').value));let pt;
+    try{pt=await dec(key)}catch(x){er.textContent=NET;reset();return}
+    if(!pt){er.textContent='Пароль не подошёл. Проверьте, нет ли лишних пробелов.';reset();return}
+    if($('rem').checked){try{const r=new Uint8Array(await crypto.subtle.exportKey('raw',key));localStorage.setItem(K,btoa(String.fromCharCode(...r)))}catch(_){}}
+    unpack(pt)}catch(x){er.textContent='Не получилось открыть: '+x.message;reset()}});
 </script></body></html>
