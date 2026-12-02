@@ -1,0 +1,58 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Сила Рода</title>
+<style>
+:root{--paper:#F2ECDF;--ink:#1B232C;--line:#D8CFBD;--accent:#3F6B4E}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{display:flex;align-items:center;justify-content:center;background:var(--paper);color:var(--ink);font-family:Georgia,"Times New Roman",serif;padding:16px}
+.box{max-width:380px;width:100%;text-align:center}
+h1{font-weight:400;font-size:34px;margin:0 0 6px;letter-spacing:.04em;text-transform:uppercase}
+p{margin:0 0 22px;color:#5A6470;font:15px/1.45 -apple-system,"Segoe UI",Arial,sans-serif}
+input[type=password]{width:100%;font-size:18px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#FBF8F1;color:var(--ink);outline:none;text-align:center;letter-spacing:.2em}
+input[type=password]:focus{border-color:var(--accent)}
+button{margin-top:12px;width:100%;font-size:16px;padding:12px;border:0;border-radius:10px;background:var(--ink);color:var(--paper);cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+label{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font:14px -apple-system,"Segoe UI",Arial,sans-serif;color:#5A6470}
+.err{min-height:20px;margin-top:10px;color:#9A3B2E;font:14px -apple-system,"Segoe UI",Arial,sans-serif}
+#view{position:fixed;inset:0;width:100%;height:100%;border:0;display:none;background:#E6E3DB}
+body.open{padding:0}
+</style></head><body><form class="box" id="f" autocomplete="on">
+<h1>Сила Рода</h1><p>Книга о роде — подарок к юбилею.<br>Введите пароль, который вам передали.</p>
+<input type="text" name="username" value="гость" autocomplete="username" hidden>
+<input type="password" id="pw" autocomplete="current-password" placeholder="Пароль" required autofocus>
+<button id="go">Открыть книгу</button>
+<label><input type="checkbox" id="rem" checked> Запомнить на этом устройстве</label>
+<div class="err" id="err" role="alert"></div></form>
+<iframe id="view" title="Сила Рода"></iframe>
+<script>
+const SALT="3UrrS7fjbsYfq7nl4Z335g==",IV="8oLS2MKWsgRQnHi9",ITER=600000,K='sila-roda-key';let CTP=null;
+const getCT=()=>CTP||(CTP=fetch('kniga.bin',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error('файл книги не загрузился');return r.arrayBuffer()}));
+const u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const L2C={};"qwertyuiop[]asdfghjkl;'zxcvbnm,.`".split('').forEach((c,i)=>L2C[c]="йцукенгшщзхъфывапролджэячсмитьбюё"[i]);
+const norm=s=>s.trim().toLowerCase().split('').map(c=>L2C[c]||c).join('');
+let B=null;
+const HOOK=`<script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href');
+if(/^[a-z0-9-]+\\.html(#.*)?$/i.test(h)){e.preventDefault();parent.postMessage({go:h},'*')}else if(/^https?:/i.test(h)){a.target='_blank';a.rel='noopener'}},true);<\/script>`;
+async function unpack(key){const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(IV)},key,await getCT());
+  const all=new Uint8Array(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const n=new DataView(all.buffer).getUint32(0);const d=JSON.parse(new TextDecoder().decode(all.subarray(4,4+n)));const base=4+n;
+  const urls=d.assets.map(([m,o,l])=>URL.createObjectURL(new Blob([all.subarray(base+o,base+o+l)],{type:m})));
+  const sub=s=>s.replace(/@@A(\d+)@@/g,(_,i)=>urls[+i]);const css=sub(d.css);
+  B={pages:d.pages,sub,css};document.body.classList.add('open');document.getElementById('f').style.display='none';
+  const v=document.getElementById('view');v.style.display='block';show()}
+function show(){if(!B)return;let h=decodeURIComponent(location.hash.slice(2))||'index.html';let [p,anc]=h.split('#');if(!B.pages[p])p='index.html';
+  let html=B.sub(B.pages[p]).replace('@@CSS@@',B.css).replace('</body>',HOOK+'</body>');
+  const v=document.getElementById('view');v.srcdoc=html;
+  v.onload=()=>{try{const w=v.contentWindow;document.title=w.document.title||'Сила Рода';if(anc){const el=w.document.getElementById(anc);if(el)el.scrollIntoView()}else w.scrollTo(0,0)}catch(_){}}}
+window.addEventListener('message',e=>{if(e.data&&e.data.go){const n='#/'+e.data.go;if(location.hash===n)show();else location.hash=n}});
+window.addEventListener('hashchange',show);
+async function fromPw(pw){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(SALT),iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},true,['decrypt'])}
+(async()=>{let raw=null;try{raw=localStorage.getItem(K)}catch(e){}
+  if(raw){try{const key=await crypto.subtle.importKey('raw',u8(raw),'AES-GCM',true,['decrypt']);await unpack(key);return}catch(e){try{localStorage.removeItem(K)}catch(_){}}}})();
+document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const b=document.getElementById('go'),er=document.getElementById('err');b.disabled=true;b.textContent='Открываю…';er.textContent='';
+  try{const key=await fromPw(norm(document.getElementById('pw').value));
+    const ok=await crypto.subtle.decrypt({name:'AES-GCM',iv:u8(IV)},key,await getCT()).then(()=>true,()=>false);
+    if(!ok){er.textContent='Пароль не подошёл. Проверьте, нет ли лишних пробелов.';b.disabled=false;b.textContent='Открыть книгу';return}
+    if(document.getElementById('rem').checked){try{const r=new Uint8Array(await crypto.subtle.exportKey('raw',key));localStorage.setItem(K,btoa(String.fromCharCode(...r)))}catch(_){}}
+    await unpack(key)}catch(x){er.textContent='Не получилось открыть: '+x.message;b.disabled=false;b.textContent='Открыть книгу'}});
+</script></body></html>
