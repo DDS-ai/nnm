@@ -31,6 +31,7 @@ button:disabled{opacity:.6;cursor:wait}
 label{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font:14px -apple-system,"Segoe UI",Arial,sans-serif;color:#7A6249}
 .st{min-height:18px;margin-top:10px;font:13px -apple-system,"Segoe UI",Arial,sans-serif;color:#7A6249}
 .bar{height:4px;max-width:340px;margin:6px auto 0;border-radius:2px;background:rgba(160,110,30,.15);overflow:hidden}.bar i{display:block;height:100%;width:0;background:#C9932F;transition:width .2s}
+body.auto .hint,body.auto #pw,body.auto #go,body.auto label{display:none}
 .err{min-height:20px;margin-top:10px;color:#9A3B2E;font:14px -apple-system,"Segoe UI",Arial,sans-serif}
 #view{position:fixed;inset:0;width:100%;height:100%;border:0;display:none;background:#E6E3DB}
 body.open{padding:0}
@@ -55,17 +56,21 @@ body.open{padding:0}
 <div class="err" id="err" role="alert"></div></form>
 <iframe id="view" title="Сила Рода"></iframe>
 <script>
-const SALT="MeHUkmxjsR63u1R4piG9SA==",IV="0+Ybbif4WWfomkF/",ITER=600000,SIZE=16754611,K='sila-roda-key';let CTP=null,GOT=0,FAIL=false;
+const SALT="hgixj9MAeCEboSFJhExucg==",IV="N/iF74AljWpRRi60",ITER=600000,SIZE=16754611,K='sila-roda-key';let CTP=null,GOT=0,FAIL=false;
 const $=i=>document.getElementById(i);
 const mb=x=>(x/1e6).toFixed(1).replace('.',',');
 function prog(){const p=Math.min(99,Math.floor(GOT*100/SIZE));$('st').innerHTML='Загружаю книгу: '+p+'% ('+mb(GOT)+' из '+mb(SIZE)+' МБ)<div class="bar"><i style="width:'+p+'%"></i></div>'}
+const CU='kniga.bin?v='+SIZE+'-'+encodeURIComponent(IV);
+async function cGet(){try{if(!window.caches)return null;const r=await (await caches.open('sila-roda')).match(CU);return r?await r.arrayBuffer():null}catch(e){return null}}
+async function cPut(u){try{if(!window.caches)return;const c=await caches.open('sila-roda');for(const k of await c.keys())await c.delete(k);await c.put(CU,new Response(new Blob([u])))}catch(e){}}
 function getCT(){if(CTP)return CTP;FAIL=false;GOT=0;
-  CTP=(async()=>{const r=await fetch('kniga.bin',{cache:'no-cache'});if(!r.ok)throw new Error('http '+r.status);
+  CTP=(async()=>{const hit=await cGet();if(hit&&hit.byteLength===SIZE){$('st').textContent='Открываю книгу…';return hit}
+    const r=await fetch('kniga.bin',{cache:'no-cache'});if(!r.ok)throw new Error('http '+r.status);
     if(!r.body||!r.body.getReader){const x=await r.arrayBuffer();GOT=x.byteLength;return x}
     const rd=r.body.getReader(),parts=[];let t=0;
     for(;;){const c=await rd.read();if(c.done)break;parts.push(c.value);GOT+=c.value.length;if(Date.now()-t>150){t=Date.now();prog()}}
     const out=new Uint8Array(GOT);let o=0;for(const q of parts){out.set(q,o);o+=q.length}
-    $('st').textContent='Книга загружена.';return out.buffer})();
+    $('st').textContent='Книга загружена.';cPut(out);return out.buffer})();
   CTP.catch(()=>{CTP=null;FAIL=true;$('st').textContent=''});return CTP}
 const NET='Книга не загрузилась: прервался интернет. Нажмите «Открыть книгу» ещё раз.';
 const u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -91,8 +96,8 @@ async function fromPw(pw){const base=await crypto.subtle.importKey('raw',new Tex
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(SALT),iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},true,['decrypt'])}
 getCT().catch(()=>{});  // книга качается сразу, пока гость вводит пароль
 (async()=>{let raw=null;try{raw=localStorage.getItem(K)}catch(e){}
-  if(!raw)return;let key;try{key=await crypto.subtle.importKey('raw',u8(raw),'AES-GCM',true,['decrypt'])}catch(e){try{localStorage.removeItem(K)}catch(_){}return}
-  try{const pt=await dec(key);if(pt){unpack(pt);return}try{localStorage.removeItem(K)}catch(_){}}catch(e){$('err').textContent=NET}})();
+  if(!raw)return;document.body.classList.add('auto');const back=()=>document.body.classList.remove('auto');let key;try{key=await crypto.subtle.importKey('raw',u8(raw),'AES-GCM',true,['decrypt'])}catch(e){try{localStorage.removeItem(K)}catch(_){}back();return}
+  try{const pt=await dec(key);if(pt){unpack(pt);return}try{localStorage.removeItem(K)}catch(_){}back()}catch(e){back();$('err').textContent=NET}})();
 $('f').addEventListener('submit',async e=>{e.preventDefault();const b=$('go'),er=$('err');b.disabled=true;b.textContent='Открываю…';er.textContent='';
   if(FAIL)getCT().catch(()=>{});
   const reset=()=>{b.disabled=false;b.textContent='Открыть книгу'};
