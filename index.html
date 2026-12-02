@@ -52,7 +52,7 @@ body.open{padding:0}
 <div class="err" id="err" role="alert"></div></form>
 <iframe id="view" title="Сила Рода"></iframe>
 <script>
-const SALT="T0cNPrqakC5exgiNBt5fRg==",IV="U6Khll9EIsX4aL6z",ITER=600000,K='sila-roda-key';let CTP=null;
+const SALT="4k16ONz0497n0yTVi1cS+A==",IV="nmtO1fQDukwYeJni",ITER=600000,K='sila-roda-key';let CTP=null;
 const getCT=()=>CTP||(CTP=fetch('kniga.bin',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error('файл книги не загрузился');return r.arrayBuffer()}));
 const u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const L2C={};"qwertyuiop[]asdfghjkl;'zxcvbnm,.`".split('').forEach((c,i)=>L2C[c]="йцукенгшщзхъфывапролджэячсмитьбюё"[i]);
